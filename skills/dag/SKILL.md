@@ -1,6 +1,6 @@
 ---
 name: dag
-description: Creates and maintains a project's Feature Dependency Graph (Feature DAG) — the features that exist, how they depend on one another, and the order they can be implemented in. Use when the user wants to map out product features and dependencies before writing specs or code, typically after /init and before /feature.
+description: Creates and maintains a project's Feature Dependency Graph (Feature DAG) — the features that exist, how they depend on one another, and the order they can be implemented in. Use when the user wants to map out product features and dependencies before writing specs or code, typically after /init and /discover, and before /feature.
 ---
 
 # `/dag` Skill / Command
@@ -21,6 +21,10 @@ The Feature DAG becomes the source of truth for planning, implementation order, 
 /init
     ↓
 AGENTS.md
+
+/discover
+    ↓
+Approved candidate features
 
 /dag
     ↓
@@ -43,6 +47,13 @@ Responsibilities:
   * Documents coding conventions
   * Describes the project
   * Defines AI behavior
+
+* **`/discover`**
+
+  * Expands the product vision into candidate features
+  * Interviews the user (up to 5 questions)
+  * Scores and recommends features for approval
+  * Does not touch the DAG directly — feeds approved features into `/dag`
 
 * **`/dag`**
 
