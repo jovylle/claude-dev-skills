@@ -91,7 +91,7 @@ Five answers is usually enough context to make strong, specific feature suggesti
 
 ## Step 3 — Recommend features, with scoring
 
-For each candidate feature, evaluate:
+For each candidate feature, evaluate on the same four 0–10 axes as before:
 
 ```yaml
 feature: Bookmarks
@@ -101,9 +101,23 @@ score:
   engineering_effort: 2     # 0-10, lower = cheaper
   maintenance_cost: 1        # 0-10, lower = cheaper
   strategic_fit: 10          # 0-10, fit with stated vision
-
-recommendation: HIGH   # HIGH | MEDIUM | LOW
 ```
+
+Combine them with this formula, used as **guidance, not a rigid cutoff** — it exists so two runs scoring the same feature the same way land in the same neighborhood, not so an agent chases an exact number:
+
+```text
+impact = value_to_users + strategic_fit        # 0-20
+cost   = engineering_effort + maintenance_cost # 0-20
+net    = impact - cost                          # -20..20
+
+net >= 12   -> ★★★★★ (HIGH)
+net 6-11    -> ★★★★☆ (HIGH/MEDIUM)
+net 0-5     -> ★★★☆☆ (MEDIUM)
+net -6-(-1) -> ★★☆☆☆ (LOW)
+net < -6    -> ★☆☆☆☆ (LOW)
+```
+
+Sequencing notes (e.g. "foundational", "builds on Posts") may be mentioned in prose only — never as a structured `depends_on:` list. Structured dependencies are exclusively `/dag`'s job (see Out of Scope).
 
 Present as a starred, tiered list, most-recommended first:
 
@@ -141,17 +155,53 @@ Present the list and ask which features to accept. Accepted features are the one
 
 ---
 
+## State: the discovery log
+
+`/discover` owns `.graph/discovery-log.yaml` — a structured, append-only log with one entry per run. This is what makes "skip already-answered questions" and "don't re-suggest rejected features" actually work, instead of relying on re-reading prose.
+
+If `.graph/` doesn't exist yet (e.g. this is the very first run, before `/dag` has ever executed), create it with `mkdir .graph/` and note in the new log entry that this run bootstrapped the directory. `/dag` still exclusively owns `feature-dag.yaml` inside that same directory — `/discover` never writes to that file.
+
+Schema, one entry appended per run:
+
+```yaml
+- date: 2026-07-22
+  vision: "A modern social network for developers."
+  answers:
+    users: "Indie developers and small teams"
+    problem: "No dev-focused social space; existing ones are noisy"
+    platforms: "Web, API"
+    priority: "Simplicity"
+    similar_products: "Discord, GitHub, Hacker News"
+  proposed:
+    - feature: Authentication
+      tier: HIGH
+      decision: approved
+    - feature: Live Streaming
+      tier: LOW
+      decision: rejected
+  notes: "Bootstrapped .graph/ this run. User wants to stay lightweight for now, deferring anything real-time."
+```
+
+---
+
 ## Step 5 — Re-run over time, aware of current state
 
-On subsequent runs, first check what already exists: `.graph/feature-dag.yaml` (if `/dag` has run), README, and the codebase. Then propose deltas, not a repeat of everything already built or already rejected.
+On every run, check what already exists using this precedence — cheapest first, and stop as soon as you have enough:
+
+1. `.graph/discovery-log.yaml` — prior answers, proposals, and decisions
+2. `.graph/feature-dag.yaml` (if `/dag` has run) — what's already been sequenced/built
+3. `README.md` / `AGENTS.md` — stated vision and existing feature docs
+4. A light directory/structure scan — **only** as a last resort, if 1–3 leave obvious gaps. Never mandate a full source read every run.
+
+**Skip the interview when possible.** If `discovery-log.yaml` already has answers to all 5 questions, skip straight to Step 3's recommendations — don't re-ask. If the user's invocation signals something changed (e.g. "we pivoted to mobile-first"), treat that as **one** clarifying question, not a full re-interview. Only run the full 5-question interview when the log is empty or missing.
 
 Example:
 
 > *Week 1:* `/discover` suggests 18 features.
 >
-> *Week 3:* `/discover` notices the project now has chat, and suggests natural extensions: read receipts, typing indicators, pinned conversations, file uploads, voice messages.
+> *Week 3:* `/discover` reads the log, sees chat was approved and built, skips the interview, and suggests natural extensions: read receipts, typing indicators, pinned conversations, file uploads, voice messages.
 
-Avoid re-suggesting features the user previously rejected unless the vision or context has materially changed — ask before re-proposing something explicitly turned down.
+Avoid re-suggesting features the user previously rejected (per the log's `decision: rejected` entries) unless the vision or context has materially changed — ask before re-proposing something explicitly turned down.
 
 ---
 
@@ -160,7 +210,7 @@ Avoid re-suggesting features the user previously rejected unless the vision or c
 `/discover` should **not**:
 
 * Write or modify `.graph/feature-dag.yaml` (that's `/dag`)
-* Define feature dependencies (that's `/dag`)
+* Define structured feature dependencies / `depends_on:` lists — sequencing may only be mentioned in prose (that's `/dag`)
 * Write detailed feature specs (that's `/feature`)
 * Design APIs, databases, or UI
 * Write code
@@ -174,4 +224,5 @@ A completed `/discover` run should give the developer:
 * A short, answered set of discovery questions (≤5) capturing user, problem, platform, priority, and comparable products
 * A scored, starred, ranked list of candidate features with rationale
 * A clear approve/reject decision point
-* On repeat runs, only the *delta* of new/relevant features given current product state — not a full re-brainstorm from scratch
+* An appended entry in `.graph/discovery-log.yaml` recording the run's answers, proposals, and decisions
+* On repeat runs, only the *delta* of new/relevant features given current product state — not a full re-brainstorm from scratch, and no re-asking questions the log already answers
